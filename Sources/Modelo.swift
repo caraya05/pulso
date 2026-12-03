@@ -1,5 +1,6 @@
 import AppKit
 import ServiceManagement
+import SwiftUI
 
 enum Rango: Int, CaseIterable, Identifiable {
     case minuto = 60, diez = 600, hora = 3600
@@ -23,9 +24,13 @@ enum Orden: String, CaseIterable, Identifiable {
 final class Modelo: ObservableObject {
     static let compartido = Modelo()
 
-    @Published private(set) var lectura = Lectura()
-    @Published private(set) var historial: [Lectura] = []
-    @Published private(set) var grupos: [Grupo] = []
+    // Sin @Published: el panel solo se entera de los cambios mientras está abierto (ver «avisar»),
+    // así, cerrado, SwiftUI no redibuja nada.
+    private(set) var lectura = Lectura()
+    private(set) var historial: [Lectura] = []
+    private(set) var grupos: [Grupo] = []
+    /// Cuántas lecturas van desde que se abrió Pulso: los gráficos lo usan para deslizarse.
+    private(set) var muestras = 0
     @Published var rango: Rango = .minuto
     @Published var orden: Orden = .cpu
     @Published var viendoAjustes = false
@@ -47,7 +52,7 @@ final class Modelo: ObservableObject {
     var panelAbierto = false {
         didSet {
             guard panelAbierto != oldValue else { return }
-            if panelAbierto { empezarProcesos() }
+            if panelAbierto { objectWillChange.send(); empezarProcesos() }
         }
     }
 
@@ -90,11 +95,14 @@ final class Modelo: ObservableObject {
 
     private func medir() {
         let l = medidor.leer()
-        lectura = l
-        historial.append(l)
-        let limite = l.fecha.addingTimeInterval(-Double(Rango.hora.rawValue) - 5)
-        if let primero = historial.firstIndex(where: { $0.fecha >= limite }), primero > 0 {
-            historial.removeFirst(primero)
+        avisar {
+            muestras += 1
+            lectura = l
+            historial.append(l)
+            let limite = l.fecha.addingTimeInterval(-Double(Rango.hora.rawValue) - 5)
+            if let primero = historial.firstIndex(where: { $0.fecha >= limite }), primero > 0 {
+                historial.removeFirst(primero)
+            }
         }
         if panelAbierto, l.fecha.timeIntervalSince(ultimaLecturaProcesos) >= 1.9 {
             leerProcesos()
@@ -104,7 +112,7 @@ final class Modelo: ObservableObject {
 
     private func empezarProcesos() {
         lectorProcesos.reiniciar()
-        grupos = lectorProcesos.leer()   // ya ordena por memoria; la CPU llega en un segundo
+        animando(.snappy) { grupos = lectorProcesos.leer() }   // ya ordena por memoria; la CPU llega en un segundo
         ultimaLecturaProcesos = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             if self.panelAbierto { self.leerProcesos() }
@@ -112,8 +120,45 @@ final class Modelo: ObservableObject {
     }
 
     private func leerProcesos() {
-        grupos = lectorProcesos.leer()
+        let nuevos = lectorProcesos.leer()
+        // Solo se anima si cambia el orden de la lista; si no, los números cambian sin más.
+        if nuevos.map(\.id) == grupos.map(\.id) || masGastanIDs(nuevos) == masGastanIDs(grupos) {
+            avisar { grupos = nuevos }
+        } else {
+            animando(.snappy(duration: 0.45)) { grupos = nuevos }
+        }
         ultimaLecturaProcesos = Date()
+    }
+
+    /// Avisa al panel (si está abierto) sin animar nada: cada gráfico y cada barra anima lo suyo.
+    private func avisar(_ cambio: () -> Void) {
+        if panelAbierto { objectWillChange.send() }
+        cambio()
+    }
+
+    private func masGastanIDs(_ g: [Grupo]) -> [String] {
+        g.sorted { orden == .cpu ? ($0.cpu, $0.memoria) > ($1.cpu, $1.memoria) : $0.memoria > $1.memoria }
+            .prefix(7).map(\.id)
+    }
+
+    /// Los cambios se animan solo con el panel a la vista y si no has pedido «Reducir movimiento».
+    private func animando(_ a: Animation, _ cambio: () -> Void) {
+        guard panelAbierto else { return cambio() }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            objectWillChange.send()
+            cambio()
+        } else {
+            withAnimation(a) {
+                objectWillChange.send()
+                cambio()
+            }
+        }
+    }
+
+    /// Cuántos puntos caben en un gráfico: así el gráfico avanza de derecha a izquierda.
+    var capacidad: Int {
+        let puntos = Int(Double(rango.rawValue) / max(intervalo, 1)) + 1
+        return rango == .minuto ? puntos : min(puntos, 120)
     }
 
     var masGastan: [Grupo] {
@@ -121,6 +166,15 @@ final class Modelo: ObservableObject {
             orden == .cpu ? ($0.cpu, $0.memoria) > ($1.cpu, $1.memoria) : $0.memoria > $1.memoria
         }
         return Array(ordenados.prefix(7))
+    }
+
+    /// Posición del punto más reciente. Al llegar uno nuevo, este número sube en uno y el gráfico
+    /// se desliza un paso. Con 10 min o 1 hora llenos, los puntos son promedios que se recalculan
+    /// enteros, así que ahí no se desliza (0).
+    var fin: Double {
+        let desde = Date().addingTimeInterval(-Double(rango.rawValue))
+        let n = historial.count - (historial.firstIndex { $0.fecha >= desde } ?? historial.count)
+        return n > 120 ? 0 : Double(muestras)
     }
 
     /// Valores de la serie dentro del rango elegido, resumidos en como mucho 120 puntos.

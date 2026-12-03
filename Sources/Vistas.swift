@@ -10,9 +10,9 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 12) {
             cabecera
             if m.viendoAjustes {
-                Ajustes(m: m)
+                Ajustes(m: m).transition(.opacity.combined(with: .move(edge: .trailing)))
             } else {
-                contenido
+                contenido.transition(.opacity.combined(with: .move(edge: .leading)))
             }
         }
         .padding(14)
@@ -21,9 +21,7 @@ struct Panel: View {
 
     private var cabecera: some View {
         HStack(spacing: 8) {
-            Image(systemName: "waveform.path.ecg")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.green)
+            Latido()
             VStack(alignment: .leading, spacing: 0) {
                 Text("Pulso").font(.headline)
                 Text("Encendido hace \(duracion(tiempoEncendido()))")
@@ -57,12 +55,12 @@ struct Panel: View {
             Grid(horizontalSpacing: 10, verticalSpacing: 10) {
                 GridRow {
                     Tarjeta(titulo: "CPU", simbolo: "cpu", valor: porcentaje(l.cpu), color: .green,
-                            series: [m.serie { $0.cpu }], maximo: 1) {
+                            series: [m.serie { $0.cpu }], maximo: 1, capacidad: m.capacidad, fin: m.fin) {
                         Nucleos(valores: l.nucleos)
                         Text("Apps \(porcentaje(l.cpuUsuario)) · Sistema \(porcentaje(l.cpuSistema))")
                     }
                     Tarjeta(titulo: "Memoria", simbolo: "memorychip", valor: porcentaje(l.memFraccion),
-                            color: colorPresion(l.presion), series: [m.serie { $0.memFraccion }], maximo: 1) {
+                            color: colorPresion(l.presion), series: [m.serie { $0.memFraccion }], maximo: 1, capacidad: m.capacidad, fin: m.fin) {
                         Text("\(bytes(l.memUsada)) de \(bytes(l.memTotal))")
                         Text("Presión \(l.presion.texto)" + (l.swap > 0 ? " · swap \(bytes(l.swap))" : ""))
                     }
@@ -70,18 +68,20 @@ struct Panel: View {
                 GridRow {
                     Tarjeta(titulo: "Red", simbolo: "network", valor: "↓ " + velocidad(l.bajada), color: .blue,
                             series: [m.serie { $0.bajada }, m.serie { $0.subida }], maximo: nil,
-                            colorSegundo: .orange) {
+                            capacidad: m.capacidad, fin: m.fin, colorSegundo: .orange) {
                         Text("↑ \(velocidad(l.subida))").foregroundStyle(.orange)
                         Text("Wi‑Fi y Ethernet")
                     }
                     Tarjeta(titulo: "Disco", simbolo: "internaldrive", valor: espacio(l.discoLibre) + " libres",
                             color: .purple, series: [m.serie { $0.lectura }, m.serie { $0.escritura }], maximo: nil,
-                            colorSegundo: .pink) {
+                            capacidad: m.capacidad, fin: m.fin, colorSegundo: .pink) {
                         Barra(fraccion: l.discoFraccionUsada, color: .purple)
                         Text("Lee \(velocidad(l.lectura)) · escribe \(velocidad(l.escritura))")
                     }
                 }
             }
+            .id(m.rango)   // al cambiar de rango, los gráficos se funden en vez de saltar
+            .animation(.easeInOut(duration: 0.3), value: m.rango)
 
             HStack(spacing: 8) {
                 if let b = l.bateria { Chip(simbolo: simboloBateria(b), color: b.porcentaje <= 20 && !b.enchufado ? .red : .green, texto: textoBateria(b)) }
@@ -107,7 +107,9 @@ struct Panel: View {
                 let tope = max(filas.map { m.orden == .cpu ? $0.cpu : Double($0.memoria) }.max() ?? 1, 0.0001)
                 ForEach(filas) { g in
                     Fila(g: g, orden: m.orden, tope: tope)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                 }
+                .animation(.snappy(duration: 0.45), value: m.orden)
                 if filas.isEmpty {
                     Text("Midiendo…").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
@@ -158,6 +160,58 @@ struct Bienvenida: View {
     }
 }
 
+/// El logo: un latido que se dibuja solo, con un brillo, cada vez que abres el panel (y si haces clic en él).
+struct Latido: View {
+    @StateObject private var trazo = Caja(0.0)
+    @StateObject private var brillo = Caja(0.0)
+    @StateObject private var latiendo = Caja(false)
+
+    var body: some View {
+        ZStack {
+            // El brillo (un desenfoque) solo existe mientras late: dibujarlo siempre gastaría procesador.
+            if latiendo.valor {
+                FormaLatido().trim(from: 0, to: trazo.valor)
+                    .stroke(.green, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    .blur(radius: 4)
+                    .opacity(0.35 + 0.65 * brillo.valor)
+            }
+            FormaLatido().trim(from: 0, to: trazo.valor)
+                .stroke(.green, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 28, height: 22)
+        .contentShape(Rectangle())
+        .onAppear(perform: latir)
+        .onTapGesture(perform: latir)
+        .help("Pulso")
+    }
+
+    private func latir() {
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { trazo.valor = 1; return }
+        trazo.valor = 0
+        brillo.valor = 0
+        latiendo.valor = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { latiendo.valor = false }
+        DispatchQueue.main.async {
+            withAnimation(.easeInOut(duration: 0.9)) { trazo.valor = 1 }
+            withAnimation(.easeOut(duration: 0.25).delay(0.35)) { brillo.valor = 1 }
+            withAnimation(.easeIn(duration: 0.8).delay(0.7)) { brillo.valor = 0 }
+        }
+    }
+}
+
+/// La línea de un electrocardiograma: plano, onda pequeña, pico, valle y plano otra vez.
+struct FormaLatido: Shape {
+    func path(in r: CGRect) -> Path {
+        let puntos: [(Double, Double)] = [
+            (0, 0.55), (0.22, 0.55), (0.30, 0.42), (0.37, 0.55), (0.44, 0.55),
+            (0.52, 0.0), (0.62, 1.0), (0.70, 0.40), (0.76, 0.55), (1, 0.55),
+        ]
+        var p = Path()
+        p.addLines(puntos.map { CGPoint(x: r.minX + r.width * $0.0, y: r.minY + r.height * $0.1) })
+        return p
+    }
+}
+
 // MARK: - Tarjetas
 
 struct Tarjeta<Detalle: View>: View {
@@ -167,6 +221,8 @@ struct Tarjeta<Detalle: View>: View {
     let color: Color
     let series: [[Double]]
     let maximo: Double?
+    let capacidad: Int
+    let fin: Double
     var colorSegundo: Color = .orange
     @ViewBuilder var detalle: () -> Detalle
 
@@ -183,10 +239,13 @@ struct Tarjeta<Detalle: View>: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .contentTransition(.numericText())
+
             let tope = maximo ?? max(series.flatMap { $0 }.max() ?? 1, 1)
             ZStack {
-                if series.count > 1 { Grafica(valores: series[1], maximo: tope, color: colorSegundo, relleno: false) }
-                Grafica(valores: series[0], maximo: tope, color: color, relleno: true)
+                if series.count > 1 {
+                    Grafica(valores: series[1], maximo: tope, capacidad: capacidad, fin: fin, color: colorSegundo, relleno: false)
+                }
+                Grafica(valores: series[0], maximo: tope, capacidad: capacidad, fin: fin, color: color, relleno: true)
             }
             .frame(height: 40)
             VStack(alignment: .leading, spacing: 3) { detalle() }
@@ -201,36 +260,126 @@ struct Tarjeta<Detalle: View>: View {
     }
 }
 
-/// Un gráfico de área sencillo; el valor más reciente queda a la derecha.
-struct Grafica: View {
+/// Un gráfico de área: el valor más reciente entra por la derecha y la línea se desliza hacia la izquierda.
+/// Se dibuja con Core Animation: macOS anima el deslizamiento por su cuenta, sin gastar procesador de Pulso.
+struct Grafica: NSViewRepresentable {
     let valores: [Double]
     let maximo: Double
+    let capacidad: Int
+    let fin: Double
     let color: Color
     var relleno = true
 
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width, h = geo.size.height
-            let n = max(valores.count - 1, 1)
-            let puntos: [CGPoint] = valores.enumerated().map { i, v in
-                CGPoint(x: w * CGFloat(i) / CGFloat(n), y: h - h * CGFloat(min(max(v / maximo, 0), 1)))
-            }
-            if puntos.count > 1 {
-                if relleno {
-                    Path { p in
-                        p.move(to: CGPoint(x: puntos[0].x, y: h))
-                        puntos.forEach { p.addLine(to: $0) }
-                        p.addLine(to: CGPoint(x: puntos.last!.x, y: h))
-                        p.closeSubpath()
-                    }
-                    .fill(LinearGradient(colors: [color.opacity(0.35), color.opacity(0.03)], startPoint: .top, endPoint: .bottom))
-                }
-                Path { p in p.addLines(puntos) }
-                    .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-            } else {
-                Rectangle().fill(color.opacity(0.08))
-            }
+    func makeNSView(context: Context) -> VistaGrafica { VistaGrafica() }
+
+    func updateNSView(_ v: VistaGrafica, context: Context) {
+        v.actualizar(valores: valores, maximo: maximo, capacidad: capacidad, fin: fin,
+                     color: NSColor(color), relleno: relleno)
+    }
+}
+
+final class VistaGrafica: NSView {
+    private let linea = CAShapeLayer()
+    private let degradado = CAGradientLayer()
+    private let mascara = CAShapeLayer()
+    private var anterior: (fin: Double, maximo: Double, cuenta: Int)?
+    private var datos: (valores: [Double], maximo: Double, capacidad: Int, fin: Double)?
+
+    override var isFlipped: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = true
+        linea.fillColor = nil
+        linea.lineWidth = 1.5
+        linea.lineCap = .round
+        linea.lineJoin = .round
+        degradado.mask = mascara
+        layer?.addSublayer(degradado)
+        layer?.addSublayer(linea)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        let escala = window?.backingScaleFactor ?? 2
+        [linea, mascara, degradado].forEach { $0.contentsScale = escala }
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        degradado.frame = bounds
+        mascara.frame = bounds
+        linea.frame = bounds
+        if let d = datos {
+            linea.path = camino(d.valores, d.maximo, d.capacidad, d.fin, d.fin, cerrado: false)
+            mascara.path = camino(d.valores, d.maximo, d.capacidad, d.fin, d.fin, cerrado: true)
         }
+        CATransaction.commit()
+    }
+
+    func actualizar(valores: [Double], maximo: Double, capacidad: Int, fin: Double, color: NSColor, relleno: Bool) {
+        datos = (valores, maximo, capacidad, fin)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        linea.strokeColor = color.cgColor
+        degradado.isHidden = !relleno
+        degradado.colors = [color.withAlphaComponent(0.35).cgColor, color.withAlphaComponent(0.03).cgColor]
+        layer?.backgroundColor = valores.count < 2 ? color.withAlphaComponent(0.08).cgColor : nil
+
+        let nuevoLinea = camino(valores, maximo, capacidad, fin, fin, cerrado: false)
+        let nuevoRelleno = camino(valores, maximo, capacidad, fin, fin, cerrado: true)
+
+        // Desde dónde se anima: los datos nuevos dibujados como estaban antes (un paso a la derecha
+        // y con la escala anterior). Así cada punto se mueve a su sitio sin saltos.
+        if let a = anterior, bounds.width > 0, valores.count > 1,
+           fin != a.fin || maximo != a.maximo,
+           fin == 0 || fin - a.fin == 1,
+           !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            let finAntes = fin == 0 ? 0 : a.fin
+            animar(linea, desde: camino(valores, a.maximo, capacidad, fin, finAntes, cerrado: false), hasta: nuevoLinea)
+            animar(mascara, desde: camino(valores, a.maximo, capacidad, fin, finAntes, cerrado: true), hasta: nuevoRelleno)
+        }
+        linea.path = nuevoLinea
+        mascara.path = nuevoRelleno
+        CATransaction.commit()
+        anterior = (fin, maximo, valores.count)
+    }
+
+    private func animar(_ capa: CAShapeLayer, desde: CGPath, hasta: CGPath) {
+        let a = CABasicAnimation(keyPath: "path")
+        a.fromValue = desde
+        a.toValue = hasta
+        a.duration = 0.45
+        a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        capa.add(a, forKey: "deslizar")
+    }
+
+    /// `ultimo` es el número de orden del punto más reciente; `fin`, el que queda en el borde derecho.
+    private func camino(_ valores: [Double], _ maximo: Double, _ capacidad: Int, _ ultimo: Double, _ fin: Double,
+                        cerrado: Bool) -> CGPath {
+        let r = bounds
+        let p = CGMutablePath()
+        guard valores.count > 1, r.width > 0 else { return p }
+        let paso = r.width / CGFloat(max(capacidad - 1, valores.count - 1, 1))
+        let n = valores.count - 1
+        let puntos = valores.enumerated().map { i, v in
+            CGPoint(x: r.maxX - CGFloat(fin - (ultimo - Double(n - i))) * paso,
+                    y: r.maxY - r.height * CGFloat(min(max(v / max(maximo, 0.000_001), 0), 1)))
+        }
+        if cerrado {
+            p.move(to: CGPoint(x: puntos[0].x, y: r.maxY))
+            puntos.forEach { p.addLine(to: $0) }
+            p.addLine(to: CGPoint(x: puntos.last!.x, y: r.maxY))
+            p.closeSubpath()
+        } else {
+            p.addLines(between: puntos)
+        }
+        return p
     }
 }
 
@@ -242,6 +391,7 @@ struct Nucleos: View {
                 ZStack(alignment: .bottom) {
                     Capsule().fill(.quaternary)
                     Capsule().fill(.green.opacity(0.8)).frame(height: max(2, 12 * v))
+
                 }
                 .frame(height: 12)
             }
@@ -258,6 +408,7 @@ struct Barra: View {
             ZStack(alignment: .leading) {
                 Capsule().fill(.quaternary)
                 Capsule().fill(color.opacity(0.8)).frame(width: g.size.width * min(max(fraccion, 0), 1))
+
             }
         }
         .frame(height: 5)
@@ -324,6 +475,7 @@ struct Fila: View {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill((orden == .cpu ? Color.green : Color.blue).opacity(0.12))
                     .frame(width: geo.size.width * min(max(valor / tope, 0), 1))
+
             }
         }
         .background(encima.valor ? Color.primary.opacity(0.05) : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
