@@ -233,12 +233,7 @@ struct Tarjeta<Detalle: View>: View {
                 Text(titulo).foregroundStyle(.secondary)
             }
             .font(.caption.weight(.semibold))
-            Text(valor)
-                .font(.system(.title3, design: .rounded).weight(.semibold))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .contentTransition(.numericText())
+            NumeroAnimado(texto: valor, fuente: .grande)
 
             let tope = maximo ?? max(series.flatMap { $0 }.max() ?? 1, 1)
             ZStack {
@@ -463,9 +458,8 @@ struct Fila: View {
                 .foregroundStyle(.secondary)
                 .help(g.esApp ? "Cerrar \(g.nombre)" : "Terminar \(g.nombre)")
             }
-            Text(orden == .cpu ? porcentaje(g.cpu) : bytes(g.memoria))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            NumeroAnimado(texto: orden == .cpu ? porcentaje(g.cpu) : bytes(g.memoria), fuente: .fila,
+                          color: .secondaryLabelColor, aLaDerecha: true)
                 .frame(width: 70, alignment: .trailing)
         }
         .font(.callout)
