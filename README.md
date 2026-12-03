@@ -37,11 +37,11 @@
   - **Disco**: espacio libre, y lo que lee y escribe en cada momento.
   - **Batería**: porcentaje, si está cargando y cuánto le queda.
   - **Temperatura**: el aviso térmico de macOS (normal, templado, caliente o muy caliente).
-- **Animado y suave**: los gráficos se deslizan hacia la izquierda cuando llega cada dato nuevo (sin saltos, también cuando cambia la escala), las cifras de los números ruedan al cambiar, la lista se reordena con una animación y el latido del logo se dibuja al abrir el panel. Si tienes activado *Reducir movimiento* en Accesibilidad, no anima.
+- **Animado y suave**: los gráficos se deslizan hacia la izquierda cuando llega cada dato nuevo (sin saltos, también cuando cambia la escala), las cifras de los números ruedan al cambiar, las barras de los núcleos suben y bajan suaves, la lista se reordena con una animación y el latido del logo se dibuja al abrir el panel. Si tienes activado *Reducir movimiento* en Accesibilidad, no anima.
 - **Lo que más gasta**: las apps que más CPU o memoria usan, con sus procesos ayudantes sumados. Por ejemplo, las 14 pestañas y ayudantes de un navegador cuentan como una sola app.
   - Pasa el ratón por encima y **ciérrala** con un clic.
   - Con clic derecho: **forzar el cierre** (con confirmación) o mostrarla en el Finder.
-- **Gasta muy poco**: alrededor del 1 % de un núcleo con el panel cerrado. Las apps solo se miden mientras el panel está abierto, y los gráficos y los números los anima macOS con Core Animation, sin gastar procesador de Pulso.
+- **Gasta muy poco**: alrededor del 1 % de un núcleo con el panel cerrado. Las apps solo se miden mientras el panel está abierto, y los gráficos, los números y las barras los anima macOS con Core Animation, sin gastar procesador de Pulso.
 - **Sin icono en el Dock**. Si la muesca de la pantalla tapa el icono de la barra, abre Pulso desde Spotlight o Launchpad y el panel sale en una ventana.
 - **Arrastra el panel** para dejarlo flotando como ventana mientras trabajas.
 - Opción de **abrirse al iniciar sesión**.

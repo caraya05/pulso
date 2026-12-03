@@ -378,20 +378,65 @@ final class VistaGrafica: NSView {
     }
 }
 
-struct Nucleos: View {
+/// Una barra por núcleo. La dibuja Core Animation: al cambiar, cada barra sube o baja suave sin gastar CPU de Pulso.
+struct Nucleos: NSViewRepresentable {
     let valores: [Double]
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(Array(valores.enumerated()), id: \.offset) { _, v in
-                ZStack(alignment: .bottom) {
-                    Capsule().fill(.quaternary)
-                    Capsule().fill(.green.opacity(0.8)).frame(height: max(2, 12 * v))
+    func makeNSView(context: Context) -> VistaNucleos {
+        let v = VistaNucleos()
+        v.toolTip = "Cada barra es un núcleo del procesador"
+        return v
+    }
+    func updateNSView(_ v: VistaNucleos, context: Context) { v.valores = valores }
+    func sizeThatFits(_ p: ProposedViewSize, nsView: VistaNucleos, context: Context) -> CGSize? {
+        CGSize(width: p.width ?? 200, height: 12)
+    }
+}
 
-                }
-                .frame(height: 12)
-            }
+final class VistaNucleos: NSView {
+    private var fondos: [CALayer] = []
+    private var barras: [CALayer] = []
+    var valores: [Double] = [] { didSet { colocar(animado: oldValue.count == valores.count) } }
+
+    override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true }
+    required init?(coder: NSCoder) { fatalError() }
+    override var isFlipped: Bool { true }
+    override func layout() { super.layout(); colocar(animado: false) }
+    override func viewDidChangeEffectiveAppearance() { pintar() }
+
+    private func pintar() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            fondos.forEach { $0.backgroundColor = NSColor.quaternaryLabelColor.cgColor }
+            barras.forEach { $0.backgroundColor = NSColor.systemGreen.withAlphaComponent(0.8).cgColor }
         }
-        .help("Cada barra es un núcleo del procesador")
+    }
+
+    private func colocar(animado: Bool) {
+        guard let capa = layer else { return }
+        if barras.count != valores.count {
+            (fondos + barras).forEach { $0.removeFromSuperlayer() }
+            fondos = valores.map { _ in CALayer() }
+            barras = valores.map { _ in CALayer() }
+            for (f, b) in zip(fondos, barras) { capa.addSublayer(f); capa.addSublayer(b) }
+            pintar()
+        }
+        let n = CGFloat(max(valores.count, 1)), hueco: CGFloat = 2
+        let ancho = max((bounds.width - hueco * (n - 1)) / n, 1), alto = bounds.height
+        let mover = animado && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        CATransaction.begin()
+        CATransaction.setDisableActions(!mover)
+        CATransaction.setAnimationDuration(0.45)
+        CATransaction.setAnimationTimingFunction(CAMediaTimingFunction(name: .easeOut))
+        for (i, v) in valores.enumerated() {
+            let x = CGFloat(i) * (ancho + hueco)
+            let h = max(2, alto * min(max(v, 0), 1))
+            CATransaction.setDisableActions(true)
+            fondos[i].frame = CGRect(x: x, y: 0, width: ancho, height: alto)
+            fondos[i].cornerRadius = min(ancho, alto) / 2
+            barras[i].cornerRadius = min(ancho, h) / 2
+            CATransaction.setDisableActions(!mover)
+            barras[i].frame = CGRect(x: x, y: alto - h, width: ancho, height: h)
+        }
+        CATransaction.commit()
     }
 }
 
