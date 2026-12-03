@@ -114,7 +114,7 @@ struct Panel: View {
                     Text("Midiendo…").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 8)
                 }
             }
-            Text("Pasa el ratón por una app para cerrarla, o haz clic derecho para forzar el cierre. Los procesos del sistema están en el Monitor de Actividad.")
+            Text("Pasa el ratón por una app para cerrarla o forzar su cierre. Los procesos del sistema están en el Monitor de Actividad.")
                 .font(.caption2).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -496,16 +496,18 @@ struct Fila: View {
             }
             Spacer(minLength: 4)
             if encima.valor && !Cierre.esPulso(g) {
-                Button {
-                    Cierre.cerrar(g)
-                } label: { Image(systemName: "xmark.circle.fill") }
-                .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
-                .help(g.esApp ? "Cerrar \(g.nombre)" : "Terminar \(g.nombre)")
+                // Al pasar el ratón: cerrar normal o forzar el cierre, a la vista.
+                Button(g.esApp ? "Cerrar" : "Terminar") { Cierre.cerrar(g) }
+                    .buttonStyle(.bordered).controlSize(.mini)
+                    .help(g.esApp ? "Cerrar \(g.nombre), como con ⌘Q" : "Terminar \(g.nombre)")
+                Button("Forzar") { Cierre.forzar(g) }
+                    .buttonStyle(.bordered).controlSize(.mini).tint(.red)
+                    .help("Forzar el cierre de \(g.nombre) (si no responde)")
+            } else {
+                NumeroAnimado(texto: orden == .cpu ? porcentaje(g.cpu) : bytes(g.memoria), fuente: .fila,
+                              color: .secondaryLabelColor, aLaDerecha: true)
+                    .frame(width: 70, alignment: .trailing)
             }
-            NumeroAnimado(texto: orden == .cpu ? porcentaje(g.cpu) : bytes(g.memoria), fuente: .fila,
-                          color: .secondaryLabelColor, aLaDerecha: true)
-                .frame(width: 70, alignment: .trailing)
         }
         .font(.callout)
         .padding(.horizontal, 8).padding(.vertical, 4)
