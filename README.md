@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/hero.png" width="560" alt="Pulso en la barra de menús, con su panel abierto: gráficos de CPU, memoria, red y disco, y las apps que más gastan">
+  <img src="docs/hero.png" width="560" alt="Pulso en la barra de menús, con su panel abierto: gráficos de CPU, memoria, red y disco, GPU, salud de la batería y las apps que más gastan">
 </p>
 
 ---
