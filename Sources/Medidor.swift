@@ -29,6 +29,8 @@ struct Lectura {
     var discoTotal: Int64 = 0
     var discoLibre: Int64 = 0
     var bateria: Bateria?
+    /// Uso de la GPU, de 0 a 1 (nil si no se puede leer).
+    var gpu: Double?
     var termico: ProcessInfo.ThermalState = .nominal
 
     var memFraccion: Double { memTotal == 0 ? 0 : Double(memUsada) / Double(memTotal) }
@@ -52,6 +54,9 @@ struct Bateria {
     var enchufado: Bool
     /// Minutos que faltan para vaciarse o llenarse (nil si macOS aún lo está calculando).
     var minutos: Int?
+    /// Capacidad que le queda frente a la de fábrica, de 0 a 1 (lo que macOS llama «Capacidad máxima»).
+    var salud: Double?
+    var ciclos: Int?
 }
 
 /// Lee los contadores del sistema y calcula cuánto han cambiado desde la última vez.
@@ -64,6 +69,8 @@ final class Medidor {
     private var espacioFecha = Date.distantPast
     private var bateria: Bateria?
     private var bateriaFecha = Date.distantPast
+    private var salud: (fraccion: Double?, ciclos: Int?)?
+    private var saludFecha = Date.distantPast
     private var nombresRed: [UInt16: Bool] = [:]   // índice de interfaz → ¿es Wi‑Fi o Ethernet?
     private var nombresFecha = Date.distantPast
     private let cola = DispatchQueue(label: "io.github.caraya05.pulso.espacio", qos: .utility)
@@ -114,8 +121,16 @@ final class Medidor {
         if ahora.timeIntervalSince(bateriaFecha) > 10 {
             bateriaFecha = ahora
             bateria = leerBateria()
+            // La salud cambia muy despacio: basta con mirarla cada 10 minutos.
+            if bateria != nil, ahora.timeIntervalSince(saludFecha) > 600 {
+                saludFecha = ahora
+                salud = leerSalud()
+            }
+            bateria?.salud = salud?.fraccion
+            bateria?.ciclos = salud?.ciclos
         }
         l.bateria = bateria
+        l.gpu = leerGPU()
         l.termico = ProcessInfo.processInfo.thermalState
         return l
     }
@@ -263,6 +278,48 @@ final class Medidor {
                            minutos: enchufado && !cargando ? nil : minutos)
         }
         return nil
+    }
+}
+
+extension Medidor {
+    // MARK: GPU
+
+    /// El mismo dato que el Monitor de Actividad en «Historial de la GPU».
+    func leerGPU() -> Double? {
+        var iterador: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &iterador)
+                == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(iterador) }
+        var uso: Double?
+        while case let s = IOIteratorNext(iterador), s != 0 {
+            if let e = IORegistryEntryCreateCFProperty(s, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?
+                .takeRetainedValue() as? [String: Any],
+               let v = (e["Device Utilization %"] as? NSNumber)?.doubleValue {
+                uso = max(uso ?? 0, min(v, 100) / 100)
+            }
+            IOObjectRelease(s)
+        }
+        return uso
+    }
+
+    // MARK: Salud de la batería
+
+    func leerSalud() -> (fraccion: Double?, ciclos: Int?)? {
+        let s = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard s != 0 else { return nil }
+        defer { IOObjectRelease(s) }
+        var props: Unmanaged<CFMutableDictionary>?
+        guard IORegistryEntryCreateCFProperties(s, &props, kCFAllocatorDefault, 0) == KERN_SUCCESS,
+              let d = props?.takeRetainedValue() as? [String: Any] else { return nil }
+        let datos = d["BatteryData"] as? [String: Any] ?? [:]
+        func entero(_ k: String) -> Int? { (datos[k] as? NSNumber ?? d[k] as? NSNumber)?.intValue }
+        let ciclos = entero("CycleCount")
+        let actual = entero("NominalChargeCapacity") ?? entero("AppleRawMaxCapacity")
+        var fraccion: Double?
+        if let actual, let diseno = entero("DesignCapacity"), diseno > 0, actual > 0 {
+            fraccion = min(Double(actual) / Double(diseno), 1)
+        }
+        return (fraccion, ciclos)
     }
 }
 

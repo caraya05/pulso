@@ -33,6 +33,7 @@ final class Delegado: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWind
         popover.delegate = self
 
         m.alCambiar = { [weak self] in self?.pintarBarra() }
+        Avisos.compartido.preparar()
         m.arrancar()
         pintarBarra()
 
@@ -149,6 +150,9 @@ final class Delegado: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWind
         if m.barraRed {
             trozos.append(Trozo(simbolo: nil, lineas: ["↑ " + velocidad(l.subida), "↓ " + velocidad(l.bajada)],
                                 plantilla: "↓ 999,9 MB/s"))
+        }
+        if m.barraGPU, let g = l.gpu {
+            trozos.append(Trozo(simbolo: "cube.transparent", lineas: [porcentaje(g)], plantilla: "100 %"))
         }
         if m.barraDisco {
             trozos.append(Trozo(simbolo: "internaldrive", lineas: [espacio(l.discoLibre)], plantilla: "999,9 GB"))

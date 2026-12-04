@@ -40,6 +40,11 @@ final class Modelo: ObservableObject {
     @Published var barraMemoria: Bool { didSet { guardar(barraMemoria, "barraMemoria") } }
     @Published var barraRed: Bool { didSet { guardar(barraRed, "barraRed") } }
     @Published var barraDisco: Bool { didSet { guardar(barraDisco, "barraDisco") } }
+    @Published var barraGPU: Bool { didSet { guardar(barraGPU, "barraGPU") } }
+    @Published var avisoCPU: Bool { didSet { guardarAviso(avisoCPU, "avisoCPU") } }
+    @Published var avisoMemoria: Bool { didSet { guardarAviso(avisoMemoria, "avisoMemoria") } }
+    @Published var avisoDisco: Bool { didSet { guardarAviso(avisoDisco, "avisoDisco") } }
+    @Published var avisoBateria: Bool { didSet { guardarAviso(avisoBateria, "avisoBateria") } }
     @Published var intervalo: Double {
         didSet { UserDefaults.standard.set(intervalo, forKey: "intervalo"); programar() }
     }
@@ -64,12 +69,23 @@ final class Modelo: ObservableObject {
     private init() {
         let d = UserDefaults.standard
         d.register(defaults: ["barraCPU": true, "barraMemoria": true, "barraRed": false, "barraDisco": false,
-                              "intervalo": 2.0])
+                              "barraGPU": false, "intervalo": 2.0, "avisoCPU": true, "avisoMemoria": true,
+                              "avisoDisco": true, "avisoBateria": true])
         barraCPU = d.bool(forKey: "barraCPU")
         barraMemoria = d.bool(forKey: "barraMemoria")
         barraRed = d.bool(forKey: "barraRed")
         barraDisco = d.bool(forKey: "barraDisco")
+        barraGPU = d.bool(forKey: "barraGPU")
+        avisoCPU = d.bool(forKey: "avisoCPU")
+        avisoMemoria = d.bool(forKey: "avisoMemoria")
+        avisoDisco = d.bool(forKey: "avisoDisco")
+        avisoBateria = d.bool(forKey: "avisoBateria")
         intervalo = d.double(forKey: "intervalo")
+    }
+
+    private func guardarAviso(_ v: Bool, _ clave: String) {
+        UserDefaults.standard.set(v, forKey: clave)
+        if v { Avisos.compartido.pedirPermisoSiHaceFalta() }
     }
 
     private func guardar(_ v: Bool, _ clave: String) {
@@ -104,6 +120,7 @@ final class Modelo: ObservableObject {
                 historial.removeFirst(primero)
             }
         }
+        Avisos.compartido.revisar(l)
         if panelAbierto, l.fecha.timeIntervalSince(ultimaLecturaProcesos) >= 1.9 {
             leerProcesos()
         }

@@ -37,6 +37,14 @@
   - **Disco**: espacio libre, y lo que lee y escribe en cada momento.
   - **Batería**: porcentaje, si está cargando y cuánto le queda.
   - **Temperatura**: el aviso térmico de macOS (normal, templado, caliente o muy caliente).
+  - **GPU**: cuánto trabaja la tarjeta gráfica. También puedes ponerla en la barra de menús.
+  - **Salud de la batería**: la capacidad que le queda comparada con la de fábrica, y los ciclos de carga.
+- **Te avisa cuando algo va mal**, con una notificación que dice qué app es la culpable:
+  - la CPU lleva varios minutos al máximo,
+  - la memoria está al límite,
+  - el disco está casi lleno,
+  - la batería está baja.
+  Cada aviso se activa o desactiva en los ajustes, y no se repite a cada rato.
 - **Animado y suave**: los gráficos se deslizan hacia la izquierda cuando llega cada dato nuevo (sin saltos, también cuando cambia la escala), las cifras de los números ruedan al cambiar, las barras de los núcleos suben y bajan suaves, la lista se reordena con una animación y el latido del logo se dibuja al abrir el panel. Si tienes activado *Reducir movimiento* en Accesibilidad, no anima.
 - **Lo que más gasta**: las apps que más CPU o memoria usan, con sus procesos ayudantes sumados. Por ejemplo, las 14 pestañas y ayudantes de un navegador cuentan como una sola app.
   - Pasa el ratón por encima y salen los botones **Cerrar** y **Forzar** (con confirmación).
@@ -60,7 +68,7 @@ Alternativa gratuita a iStat Menus y a otros monitores de pago.
 
 ## Privacidad
 
-**No necesita ningún permiso.** Lee los mismos contadores que el Monitor de Actividad. Nada sale de tu Mac: sin internet, sin cuentas, sin estadísticas.
+Lee los mismos contadores que el Monitor de Actividad. El único permiso que pide es el de **notificaciones**, para los avisos (si los desactivas todos, no lo pide). Nada sale de tu Mac: sin internet, sin cuentas, sin estadísticas.
 
 ## Preguntas frecuentes
 
@@ -104,6 +112,6 @@ Todas gratis, de código abierto y sin enviar nada a internet.
 <details>
 <summary><b>English</b></summary>
 
-**Pulso** is a lightweight menu bar system monitor for macOS: CPU (total, user/system, per core), memory (used, pressure, swap), network up/down, disk free space and read/write, battery and macOS thermal state, with graphs for the last minute, 10 minutes or hour. It lists the apps using the most CPU or memory (helpers grouped into their app) and lets you quit or force quit them. No permissions needed, no network, no tracking; about 1% of one core while idle. macOS 26+, universal. [Download](https://github.com/caraya05/pulso/releases/latest/download/Pulso.zip). MIT license.
+**Pulso** is a lightweight menu bar system monitor for macOS: CPU (total, user/system, per core), memory (used, pressure, swap), network up/down, disk free space and read/write, battery (with health and cycle count), GPU usage and macOS thermal state, with graphs for the last minute, 10 minutes or hour. It lists the apps using the most CPU or memory (helpers grouped into their app) and lets you quit or force quit them. Optional notifications warn you when the CPU stays maxed out, memory pressure is critical, the disk is almost full or the battery is low, naming the app to blame. Only the notifications permission is needed, no network, no tracking; about 1% of one core while idle. macOS 26+, universal. [Download](https://github.com/caraya05/pulso/releases/latest/download/Pulso.zip). MIT license.
 
 </details>

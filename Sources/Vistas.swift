@@ -83,10 +83,24 @@ struct Panel: View {
             .id(m.rango)   // al cambiar de rango, los gráficos se funden en vez de saltar
             .animation(.easeInOut(duration: 0.3), value: m.rango)
 
-            HStack(spacing: 8) {
-                if let b = l.bateria { Chip(simbolo: simboloBateria(b), color: b.porcentaje <= 20 && !b.enchufado ? .red : .green, texto: textoBateria(b)) }
-                Chip(simbolo: "thermometer.medium", color: colorTermico(l.termico), texto: "Temperatura: \(textoTermico(l.termico))")
-                    .help("macOS no deja leer los grados sin permisos especiales. Este es su propio aviso: si sube, el Mac va más lento para enfriarse.")
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    if let g = l.gpu {
+                        Chip(simbolo: "cube.transparent", color: g > 0.85 ? .orange : .teal, texto: "GPU \(porcentaje(g))")
+                            .help("Uso de la tarjeta gráfica: juegos, vídeo, efectos y algunas apps de IA.")
+                    }
+                    Chip(simbolo: "thermometer.medium", color: colorTermico(l.termico), texto: "Temperatura: \(textoTermico(l.termico))")
+                        .help("macOS no deja leer los grados sin permisos especiales. Este es su propio aviso: si sube, el Mac va más lento para enfriarse.")
+                }
+                if let b = l.bateria {
+                    HStack(spacing: 8) {
+                        Chip(simbolo: simboloBateria(b), color: b.porcentaje <= 20 && !b.enchufado ? .red : .green, texto: textoBateria(b))
+                        if let s = b.salud {
+                            Chip(simbolo: "heart.fill", color: colorSalud(s), texto: textoSalud(b))
+                                .help("Capacidad que le queda a la batería frente a la de fábrica. Por debajo del 80 %, Apple recomienda cambiarla.")
+                        }
+                    }
+                }
             }
 
             Divider()
@@ -548,7 +562,17 @@ struct Ajustes: View {
                 Toggle("Memoria", isOn: $m.barraMemoria)
                 Toggle("Red (bajada y subida)", isOn: $m.barraRed)
                 Toggle("Espacio libre del disco", isOn: $m.barraDisco)
+                Toggle("GPU", isOn: $m.barraGPU)
                 Text("Si lo desactivas todo, verás solo el icono de Pulso.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Avisarme cuando").font(.subheadline.weight(.semibold))
+                Toggle("La CPU va al máximo varios minutos", isOn: $m.avisoCPU)
+                Toggle("La memoria está al límite", isOn: $m.avisoMemoria)
+                Toggle("El disco está casi lleno", isOn: $m.avisoDisco)
+                Toggle("La batería baja del 15 %", isOn: $m.avisoBateria)
+                Text("Te dice también qué app lo está causando. Llegan como notificaciones de macOS.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -608,6 +632,16 @@ func colorTermico(_ t: ProcessInfo.ThermalState) -> Color {
     case .critical: .red
     @unknown default: .green
     }
+}
+
+func colorSalud(_ s: Double) -> Color {
+    s >= 0.8 ? .green : s >= 0.7 ? .orange : .red
+}
+
+func textoSalud(_ b: Bateria) -> String {
+    var t = "Salud \(Int((b.salud ?? 0) * 100)) %"
+    if let c = b.ciclos { t += " · \(c) ciclos" }
+    return t
 }
 
 func simboloBateria(_ b: Bateria) -> String {
