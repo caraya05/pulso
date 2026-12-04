@@ -23,7 +23,11 @@ done
 app=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' Info.plist)
 id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Info.plist)
 echo "▸ Compilando $app…"
-./compilar.sh >/dev/null
+if ! salida=$(./compilar.sh 2>&1); then
+  echo "$salida" | tail -30
+  echo "✗ $app no compila: no se sube nada."
+  exit 1
+fi
 
 abierta=0
 if pgrep -xq "$app"; then
