@@ -78,6 +78,9 @@ final class Delegado: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWind
         let monitor = NSMenuItem(title: "Abrir Monitor de Actividad", action: #selector(abrirMonitor), keyEquivalent: "")
         monitor.target = self
         menu.addItem(monitor)
+        let acerca = NSMenuItem(title: "Acerca de Pulso", action: #selector(abrirAcercaDe), keyEquivalent: "")
+        acerca.target = self
+        menu.addItem(acerca)
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Salir de Pulso", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         item.menu = menu
@@ -96,6 +99,10 @@ final class Delegado: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWind
 
     @objc private func abrirMonitor() {
         NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Activity Monitor.app"))
+    }
+
+    @objc private func abrirAcercaDe() {
+        AcercaDe.compartido.mostrar()
     }
 
     func abrir() {

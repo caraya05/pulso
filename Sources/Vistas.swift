@@ -28,7 +28,6 @@ struct Panel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            BotonMarcaDesarrollador(tamano: 22)
             Button {
                 withAnimation(.snappy) { m.viendoAjustes.toggle() }
             } label: {
@@ -607,8 +606,12 @@ struct Ajustes: View {
                 set: { m.cambiarInicioSesion($0) }
             ))
             HStack {
-                Text("Versión \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
-                    .font(.caption).foregroundStyle(.secondary)
+                Button("Versión \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · Acerca de") {
+                    AcercaDe.compartido.mostrar()
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+                .foregroundStyle(.secondary)
                 Spacer()
                 Button("Listo") { withAnimation(.snappy) { m.viendoAjustes = false } }
                     .keyboardShortcut(.defaultAction)
