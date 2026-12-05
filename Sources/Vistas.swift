@@ -28,6 +28,7 @@ struct Panel: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
+            BotonMarcaDesarrollador(tamano: 22)
             Button {
                 withAnimation(.snappy) { m.viendoAjustes.toggle() }
             } label: {
@@ -565,6 +566,20 @@ struct Ajustes: View {
                 Toggle("GPU", isOn: $m.barraGPU)
                 Text("Si lo desactivas todo, verás solo el icono de Pulso.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Widget en el escritorio").font(.subheadline.weight(.semibold))
+                Toggle("Mostrar widget flotante", isOn: $m.widgetActivo)
+                if m.widgetActivo {
+                    Picker("Tamaño", selection: $m.widgetTamano) {
+                        ForEach(TamanoWidget.allCases) { Text($0.rawValue).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    Toggle("Bloquear posición", isOn: $m.widgetFijo)
+                    Text("Se queda detrás de tus ventanas y pausa el dibujo cuando queda tapado. Clic derecho sobre el widget para cambiar su tamaño.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text("Avisarme cuando").font(.subheadline.weight(.semibold))

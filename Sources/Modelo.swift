@@ -19,6 +19,11 @@ enum Orden: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum TamanoWidget: String, CaseIterable, Identifiable {
+    case compacto = "Compacto", mediano = "Mediano", completo = "Completo"
+    var id: String { rawValue }
+}
+
 /// El estado de la app: la última lectura, la última hora de historial y lo que más gasta.
 @MainActor
 final class Modelo: ObservableObject {
@@ -48,10 +53,25 @@ final class Modelo: ObservableObject {
     @Published var intervalo: Double {
         didSet { UserDefaults.standard.set(intervalo, forKey: "intervalo"); programar() }
     }
+    @Published var widgetActivo: Bool {
+        didSet { UserDefaults.standard.set(widgetActivo, forKey: "widgetActivo"); alCambiarWidget?() }
+    }
+    @Published var widgetTamano: TamanoWidget {
+        didSet {
+            UserDefaults.standard.set(widgetTamano.rawValue, forKey: "widgetTamano")
+            if necesitaProcesos && grupos.isEmpty { empezarProcesos() }
+            alCambiarWidget?()
+        }
+    }
+    @Published var widgetFijo: Bool {
+        didSet { UserDefaults.standard.set(widgetFijo, forKey: "widgetFijo"); alCambiarWidget?() }
+    }
     @Published var alIniciarSesion: Bool = SMAppService.mainApp.status == .enabled
 
     /// Se llama en cada lectura, para repintar la barra de menús.
     var alCambiar: (() -> Void)?
+    /// Se llama cuando cambian las opciones del widget de escritorio.
+    var alCambiarWidget: (() -> Void)?
 
     /// El panel está a la vista: solo entonces se miran los procesos, para gastar lo mínimo.
     var panelAbierto = false {
@@ -60,6 +80,20 @@ final class Modelo: ObservableObject {
             if panelAbierto { objectWillChange.send(); empezarProcesos() }
         }
     }
+
+    /// El widget de escritorio está visible (sin tapar por otras ventanas ni con pantalla apagada).
+    var widgetVisible = false {
+        didSet {
+            guard widgetVisible != oldValue else { return }
+            if widgetVisible {
+                objectWillChange.send()
+                if widgetTamano == .completo { empezarProcesos() }
+            }
+        }
+    }
+
+    var hayVistaVisible: Bool { panelAbierto || widgetVisible }
+    var necesitaProcesos: Bool { panelAbierto || (widgetVisible && widgetTamano == .completo) }
 
     private let medidor = Medidor()
     private let lectorProcesos = LectorProcesos()
@@ -70,7 +104,8 @@ final class Modelo: ObservableObject {
         let d = UserDefaults.standard
         d.register(defaults: ["barraCPU": true, "barraMemoria": true, "barraRed": false, "barraDisco": false,
                               "barraGPU": false, "intervalo": 2.0, "avisoCPU": true, "avisoMemoria": true,
-                              "avisoDisco": true, "avisoBateria": true])
+                              "avisoDisco": true, "avisoBateria": true,
+                              "widgetActivo": false, "widgetTamano": TamanoWidget.mediano.rawValue, "widgetFijo": false])
         barraCPU = d.bool(forKey: "barraCPU")
         barraMemoria = d.bool(forKey: "barraMemoria")
         barraRed = d.bool(forKey: "barraRed")
@@ -81,6 +116,9 @@ final class Modelo: ObservableObject {
         avisoDisco = d.bool(forKey: "avisoDisco")
         avisoBateria = d.bool(forKey: "avisoBateria")
         intervalo = d.double(forKey: "intervalo")
+        widgetActivo = d.bool(forKey: "widgetActivo")
+        widgetTamano = TamanoWidget(rawValue: d.string(forKey: "widgetTamano") ?? "") ?? .mediano
+        widgetFijo = d.bool(forKey: "widgetFijo")
     }
 
     private func guardarAviso(_ v: Bool, _ clave: String) {
@@ -121,7 +159,7 @@ final class Modelo: ObservableObject {
             }
         }
         Avisos.compartido.revisar(l)
-        if panelAbierto, l.fecha.timeIntervalSince(ultimaLecturaProcesos) >= 1.9 {
+        if necesitaProcesos, l.fecha.timeIntervalSince(ultimaLecturaProcesos) >= 1.9 {
             leerProcesos()
         }
         alCambiar?()
@@ -132,7 +170,7 @@ final class Modelo: ObservableObject {
         animando(.snappy) { grupos = lectorProcesos.leer() }   // ya ordena por memoria; la CPU llega en un segundo
         ultimaLecturaProcesos = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-            if self.panelAbierto { self.leerProcesos() }
+            if self.necesitaProcesos { self.leerProcesos() }
         }
     }
 
@@ -147,9 +185,9 @@ final class Modelo: ObservableObject {
         ultimaLecturaProcesos = Date()
     }
 
-    /// Avisa al panel (si está abierto) sin animar nada: cada gráfico y cada barra anima lo suyo.
+    /// Avisa a la vista (panel o widget) si está visible sin animar nada: cada gráfico y barra anima lo suyo.
     private func avisar(_ cambio: () -> Void) {
-        if panelAbierto { objectWillChange.send() }
+        if hayVistaVisible { objectWillChange.send() }
         cambio()
     }
 
@@ -158,9 +196,9 @@ final class Modelo: ObservableObject {
             .prefix(7).map(\.id)
     }
 
-    /// Los cambios se animan solo con el panel a la vista y si no has pedido «Reducir movimiento».
+    /// Los cambios se animan solo con una vista visible y si no has pedido «Reducir movimiento».
     private func animando(_ a: Animation, _ cambio: () -> Void) {
-        guard panelAbierto else { return cambio() }
+        guard hayVistaVisible else { return cambio() }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             objectWillChange.send()
             cambio()

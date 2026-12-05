@@ -19,6 +19,7 @@ final class Delegado: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWind
     private let popover = NSPopover()
     private var ventana: NSWindow?
     private let m = Modelo.compartido
+    private lazy var widget = ControladorWidget { [weak self] in self?.abrir() }
 
     func applicationDidFinishLaunching(_ aviso: Notification) {
         if let b = item.button {
@@ -33,9 +34,16 @@ final class Delegado: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWind
         popover.delegate = self
 
         m.alCambiar = { [weak self] in self?.pintarBarra() }
+        m.alCambiarWidget = { [weak self] in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.widget.sincronizar(con: self.m)
+            }
+        }
         Avisos.compartido.preparar()
         m.arrancar()
         pintarBarra()
+        widget.sincronizar(con: m)
 
         if !UserDefaults.standard.bool(forKey: "bienvenida") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.abrir() }
@@ -63,6 +71,10 @@ final class Delegado: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWind
         let ajustes = NSMenuItem(title: "Ajustes…", action: #selector(abrirAjustes), keyEquivalent: ",")
         ajustes.target = self
         menu.addItem(ajustes)
+        let w = NSMenuItem(title: m.widgetActivo ? "Ocultar widget en escritorio" : "Mostrar widget en escritorio",
+                           action: #selector(alternarWidget), keyEquivalent: "")
+        w.target = self
+        menu.addItem(w)
         let monitor = NSMenuItem(title: "Abrir Monitor de Actividad", action: #selector(abrirMonitor), keyEquivalent: "")
         monitor.target = self
         menu.addItem(monitor)
@@ -76,6 +88,10 @@ final class Delegado: NSObject, NSApplicationDelegate, NSPopoverDelegate, NSWind
     @objc private func abrirAjustes() {
         m.viendoAjustes = true
         abrir()
+    }
+
+    @objc private func alternarWidget() {
+        m.widgetActivo.toggle()
     }
 
     @objc private func abrirMonitor() {
